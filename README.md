@@ -1,6 +1,6 @@
 # garmin-viz
 
-Tableau de bord perso pour les données Garmin : historique des sorties, carte **relief 3D**
+Tableau de bord perso pour les données Garmin : historique des séances avec filtre par sport, carte **relief 3D**
 avec survol animé (flèche + trait parcouru + compteur en direct), statistiques (vitesse, FC, zones,
 allure par km) et évolution du **VO2max**.
 
@@ -18,7 +18,7 @@ allure par km) et évolution du **VO2max**.
 - **USB** : copier `GARMIN/Activity/*.fit` dans `data/activities/`. Les `.gpx` sont lus aussi.
 
 ## Lancer
-    ./lancer.sh        # synchronise, démarre l'appli et ouvre le navigateur
+    ./lancer.sh        # répare .venv si besoin, synchronise, démarre l'appli et ouvre le navigateur
     ./arreter.sh       # arrête l'appli
 ou `streamlit run app.py`. Une icône de lancement (`.desktop`) peut pointer sur `lancer.sh`.
 

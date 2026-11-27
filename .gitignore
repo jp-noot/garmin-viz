@@ -7,3 +7,13 @@ carte_test.html
 *.fit
 *.gpx
 .claude/
+
+# Secrets (ajouté)
+.env
+*.env
+.env.*
+*token*
+*secret*
+*.key
+*.pem
+.DS_Store

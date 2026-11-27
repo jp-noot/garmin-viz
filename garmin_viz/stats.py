@@ -73,6 +73,8 @@ def history_row(df: pd.DataFrame, name: str) -> dict:
     dist = df["distance"].dropna().iloc[-1] if df["distance"].notna().any() else np.nan
     alt = df["alt"].dropna()
     gain, _ = _elevation(alt) if len(alt) > 1 else (np.nan, np.nan)
+    if not dist > 0:  # sport sans distance (musculation...)
+        dist = np.nan
     speed = dist / dur if dur and dist == dist else np.nan  # m/s moyen (pauses incluses)
     return {
         "fichier": name,

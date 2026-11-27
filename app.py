@@ -7,7 +7,7 @@ import streamlit as st
 
 from garmin_viz import plots, stats
 from garmin_viz.terrain import terrain_map_html
-from garmin_viz.loader import list_activities, load_activity
+from garmin_viz.loader import activity_sport, list_activities, load_activity
 from garmin_viz.vo2max import load_vo2max
 
 STATIC = Path(__file__).parent / "static"
@@ -40,7 +40,7 @@ def build_history(paths_mtimes):
     rows = []
     for p, m in paths_mtimes:
         try:
-            rows.append(stats.history_row(get(p, m), Path(p).name))
+            rows.append({**stats.history_row(get(p, m), Path(p).name), "sport": activity_sport(p)})
         except Exception:  # fichier FIT sans activité (réglages, suivi quotidien...)
             continue
     return pd.DataFrame(rows).sort_values("date").reset_index(drop=True) if rows else pd.DataFrame()
@@ -51,10 +51,27 @@ if hist.empty:
     st.info("Aucune activité exploitable (avec points GPS/temps) dans ce dossier.")
     st.stop()
 
+ALL = "Tous les sports"
+PACE_SPORTS = {"Course à pied", "Trail", "Marche", "Randonnée"}  # affichés en min/km
+sport = st.sidebar.selectbox("Sport", [ALL] + sorted(hist.sport.unique()))
+if sport != ALL:
+    hist = hist[hist.sport == sport].reset_index(drop=True)
+
+
+def describe(r):
+    """Libellé court d'une séance, adapté au sport."""
+    txt = f"{r.date:%d/%m/%Y %H:%M} · {r.sport}"
+    if r.distance_km != r.distance_km:  # pas de distance
+        return f"{txt} · {r.duree_min:.0f} min"
+    txt += f" · {r.distance_km:g} km"
+    if r.sport in PACE_SPORTS:
+        return f"{txt} · {stats.pace_label(r.allure_min_km)}/km"
+    return f"{txt} · {r.vitesse_kmh:.1f} km/h"
+
+
 by_name = {p.name: p for p in files}
 ordered = hist.sort_values("date", ascending=False)
-labels = {r.fichier: f"{r.date:%d/%m/%Y %H:%M} · {r.distance_km:g} km · {stats.pace_label(r.allure_min_km)}/km"
-          for r in ordered.itertuples()}
+labels = {r.fichier: describe(r) for r in ordered.itertuples()}
 names = list(ordered.fichier)
 if st.session_state.get("act") not in names:
     st.session_state["act"] = names[0]  # la plus récente par défaut
@@ -67,7 +84,7 @@ def pick_from_table():
         st.session_state["act"] = st.session_state["hist_names"][rows[0]]
 
 
-name = st.selectbox("Sortie affichée dans les onglets Carte, Trace et Statistiques",
+name = st.selectbox("Séance affichée dans les onglets Carte, Trace et Statistiques",
                     names, format_func=labels.get, key="act")
 path = by_name[name]
 
@@ -76,37 +93,55 @@ tabhist, tabmap, tab3d, tabstats, tabvo2 = st.tabs(["Historique", "Carte relief 
 
 with tabhist:
     h = hist
+    has_dist = h.distance_km.notna().any()
+    pace = sport in PACE_SPORTS
+    single = sport != ALL
     a, b, c, d = st.columns(4)
-    a.metric("Sorties", len(h))
-    b.metric("Distance totale", f"{h.distance_km.sum():.1f} km")
+    a.metric("Séances", len(h))
+    b.metric("Distance totale", f"{h.distance_km.sum():.1f} km" if has_dist else "-")
     c.metric("Temps total", f"{int(h.duree_min.sum() // 60)}h{int(h.duree_min.sum() % 60):02d}")
-    d.metric("Allure moyenne", stats.pace_label(h.allure_min_km.mean()) + " /km")
+    # moyenne pondérée : temps total / distance totale (n'a de sens que pour un seul sport)
+    moving = h[h.distance_km.notna()]
+    if single and has_dist and pace:
+        d.metric("Allure moyenne", stats.pace_label(moving.duree_min.sum() / moving.distance_km.sum()) + " /km")
+    elif single and has_dist:
+        d.metric("Vitesse moyenne", f"{moving.distance_km.sum() / moving.duree_min.sum() * 60:.1f} km/h")
+    else:
+        d.metric("FC moyenne", f"{h.fc_moy.mean():.0f} bpm" if h.fc_moy.notna().any() else "-")
     if len(h) > 1:
         c1, c2 = st.columns(2)
-        c1.plotly_chart(plots.history_distance(h), width="stretch")
-        c2.plotly_chart(plots.history_pace(h), width="stretch")
         c3, c4 = st.columns(2)
+        if single and has_dist:
+            c1.plotly_chart(plots.history_distance(h), width="stretch")
+            c2.plotly_chart(plots.history_pace(h) if pace else plots.history_speed(h), width="stretch")
+            c4.plotly_chart(plots.history_weekly(h), width="stretch")
+        else:  # plusieurs sports, ou sport sans distance : on compare les durées
+            c1.plotly_chart(plots.history_duration(h), width="stretch")
+            c2.plotly_chart(plots.history_weekly(h, "duree_min", "Minutes d'activité par semaine", "min"),
+                            width="stretch")
+            if has_dist:
+                c4.plotly_chart(plots.history_weekly(h), width="stretch")
         c3.plotly_chart(plots.history_hr(h), width="stretch")
-        c4.plotly_chart(plots.history_weekly(h), width="stretch")
-    st.subheader("Toutes mes sorties")
-    table = h.sort_values("date", ascending=False).assign(allure=lambda x: x.allure_min_km.map(stats.pace_label))
+    st.subheader("Toutes mes séances")
+    table = h.sort_values("date", ascending=False).assign(
+        allure=lambda x: [stats.pace_label(m) if s in PACE_SPORTS else "-" for m, s in zip(x.allure_min_km, x.sport)])
     st.session_state["hist_names"] = list(table.fichier)
     st.caption("Clique sur une ligne pour afficher cette sortie sur la carte 3D, la trace et les statistiques.")
     st.dataframe(
-        table[["date", "distance_km", "duree_min", "allure", "vitesse_kmh", "fc_moy", "fc_max", "denivele_pos_m"]],
+        table[["date", "sport", "distance_km", "duree_min", "allure", "vitesse_kmh", "fc_moy", "fc_max", "denivele_pos_m"]],
         hide_index=True, width="stretch", key="hist_table", on_select=pick_from_table,
         selection_mode="single-row",
         column_config={
-            "date": st.column_config.DatetimeColumn("Date", format="DD/MM/YYYY HH:mm"),
+            "date": st.column_config.DatetimeColumn("Date", format="DD/MM/YYYY HH:mm"), "sport": "Sport",
             "distance_km": "Distance (km)", "duree_min": "Durée (min)", "allure": "Allure (/km)",
             "vitesse_kmh": "Vitesse (km/h)", "fc_moy": "FC moy", "fc_max": "FC max", "denivele_pos_m": "D+ (m)"})
-    if st.checkbox("Afficher toutes les sorties sur une carte"):
-        tracks = [(f"{r.date:%d/%m %H:%M} · {r.distance_km:g} km", get(str(by_name[r.fichier]), by_name[r.fichier].stat().st_mtime))
+    if st.checkbox("Afficher toutes les sorties sur une carte (celles avec GPS)"):
+        tracks = [(f"{r.date:%d/%m %H:%M} · {r.sport}", get(str(by_name[r.fichier]), by_name[r.fichier].stat().st_mtime))
                   for r in h.sort_values("date").itertuples()]
         st.plotly_chart(plots.all_tracks_map(tracks), width="stretch")
 
 with tabmap:
-    st.markdown(f"**Sortie : {labels[name]}**")
+    st.markdown(f"**Séance : {labels[name]}**")
     if df["lat"].notna().any():
         html = terrain_map_html(df, metric, basemap, relief)
         # La carte est servie comme une vraie page (URL propre) plutôt qu'en iframe "srcdoc" :
@@ -128,14 +163,14 @@ with tabmap:
         st.warning("Pas de GPS dans cette activité (indoor ?).")
 
 with tab3d:
-    st.markdown(f"**Sortie : {labels[name]}**")
+    st.markdown(f"**Séance : {labels[name]}**")
     if df["lat"].notna().any():
         st.plotly_chart(plots.track_3d(df, metric, exag), width="stretch")
     else:
         st.warning("Pas de GPS dans cette activité (indoor ?).")
 
 with tabstats:
-    st.markdown(f"**Sortie : {labels[name]}**")
+    st.markdown(f"**Séance : {labels[name]}**")
     s = stats.summary(df)
     cols = st.columns(4)
     for i, (k, v) in enumerate(s.items()):
@@ -143,7 +178,7 @@ with tabstats:
     st.plotly_chart(plots.timeseries(df), width="stretch")
     if df["hr"].notna().any():
         st.plotly_chart(plots.zones_bar(stats.hr_zones(df, hr_max)), width="stretch")
-    if df["distance"].notna().any():
+    if df["distance"].max() > 0:
         st.subheader("Allure par km")
         st.dataframe(stats.km_splits(df), hide_index=True)
 

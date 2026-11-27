@@ -105,3 +105,34 @@ def list_activities(folder) -> list[Path]:
     folder = Path(folder)
     files = [p for p in folder.rglob("*") if p.suffix.lower() in (".fit", ".gpx")]
     return sorted(files, key=lambda p: p.stat().st_mtime, reverse=True)
+
+
+SPORTS = {
+    "running": "Course à pied", "trail_running": "Trail", "walking": "Marche", "hiking": "Randonnée",
+    "cycling": "Vélo", "swimming": "Natation", "strength_training": "Musculation", "training": "Entraînement",
+}
+
+
+def activity_sport(path) -> str:
+    """Libellé du sport (message « session » du FIT, balise <type> du GPX)."""
+    path = Path(path)
+    sport = sub = None
+    if path.suffix.lower() == ".fit":
+        import fitdecode
+
+        with fitdecode.FitReader(str(path)) as fit:
+            for frame in fit:
+                if isinstance(frame, fitdecode.FitDataMessage) and frame.name == "session":
+                    sport = frame.get_value("sport", fallback=None)
+                    sub = frame.get_value("sub_sport", fallback=None)
+    else:
+        for _, el in ET.iterparse(str(path)):
+            if el.tag.rsplit("}", 1)[-1] == "type":
+                sport = (el.text or "").strip().lower()
+                break
+    if sub == "trail":
+        return "Trail"
+    for key in (sub, sport):
+        if key in SPORTS:
+            return SPORTS[key]
+    return str(sport).replace("_", " ").capitalize() if sport else "Autre"

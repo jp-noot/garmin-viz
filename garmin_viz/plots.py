@@ -50,14 +50,15 @@ def map_2d(df, metric="speed"):
 
 
 def timeseries(df):
-    x = df["distance"] / 1000 if df["distance"].notna().any() else df["time"]
+    has_dist = df["distance"].max() > 0
+    x = df["distance"] / 1000 if has_dist else df["time"]
     fig = make_subplots(rows=3, cols=1, shared_xaxes=True, vertical_spacing=0.04,
                         subplot_titles=("Vitesse (km/h)", "Fréquence cardiaque (bpm)", "Altitude (m)"))
     fig.add_trace(go.Scatter(x=x, y=df["speed"].rolling(10, min_periods=1).mean() * 3.6, name="vitesse"), 1, 1)
     fig.add_trace(go.Scatter(x=x, y=df["hr"], name="FC", line=dict(color="crimson")), 2, 1)
     fig.add_trace(go.Scatter(x=x, y=df["alt"], name="altitude", fill="tozeroy",
                              line=dict(color="seagreen")), 3, 1)
-    fig.update_xaxes(title_text="Distance (km)" if df["distance"].notna().any() else "Temps", row=3, col=1)
+    fig.update_xaxes(title_text="Distance (km)" if has_dist else "Temps", row=3, col=1)
     fig.update_layout(height=650, showlegend=False, margin=dict(t=40))
     return fig
 
@@ -103,11 +104,23 @@ def history_hr(h):
     return fig
 
 
-def history_weekly(h):
-    w = (h.set_index("date")["distance_km"].resample("W-MON", label="left", closed="left").sum()
-         .reset_index().rename(columns={"distance_km": "km"}))
-    fig = px.bar(w, x="date", y="km", height=320, title="Kilomètres par semaine",
-                 labels={"date": "Semaine du", "km": "km"})
+def history_duration(h):
+    fig = px.bar(h, x="date", y="duree_min", color="sport", height=320, title="Durée par séance",
+                 labels={"date": "", "duree_min": "Durée (min)", "sport": ""})
+    return fig
+
+
+def history_speed(h):
+    fig = px.line(h, x="date", y="vitesse_kmh", markers=True, height=320, title="Vitesse moyenne",
+                  labels={"date": "", "vitesse_kmh": "km/h"})
+    return fig
+
+
+def history_weekly(h, column="distance_km", title="Kilomètres par semaine", unit="km"):
+    w = (h.set_index("date")[column].resample("W-MON", label="left", closed="left").sum()
+         .reset_index().rename(columns={column: unit}))
+    fig = px.bar(w, x="date", y=unit, height=320, title=title,
+                 labels={"date": "Semaine du", unit: unit})
     fig.update_traces(marker_color="#264653")
     return fig
 
