@@ -35,6 +35,9 @@ Sync uses `garminconnect`, an **unofficial** API: it may stop working if Garmin 
         python download.py              # checks the 30 most recent activities
         python download.py --limit 200  # goes further back in history
 
+Sync does not download your full history by default (only new activities among the most recent ones):
+use the full Garmin export for that (see "Without sync").
+
 Activities are saved to `data/activities/`, along with the last 12 months of VO2max history.
 If the token is no longer valid, repeat step 1.
 Never share the `~/.garminconnect` folder: it gives access to your account.
