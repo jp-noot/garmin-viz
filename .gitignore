@@ -17,3 +17,4 @@ carte_test.html
 *.key
 *.pem
 .DS_Store
+demo_data/

@@ -1,21 +1,29 @@
 """Tableau de bord : streamlit run app.py"""
 import hashlib
+import os
 from pathlib import Path
 
 import pandas as pd
 import streamlit as st
 
-from garmin_viz import plots, stats, vo2max
+from garmin_viz import plots, predictions, stats, vo2max
 from garmin_viz.terrain import terrain_map_html
 from garmin_viz.loader import activity_sport, list_activities, load_activity
 
 STATIC = Path(__file__).parent / "static"
 STATIC.mkdir(exist_ok=True)
+DATA = os.environ.get("GARMIN_VIZ_DATA", "data")
+# Démo publique : données synthétiques, et pas de champ permettant de parcourir les dossiers du serveur.
+DEMO = os.environ.get("GARMIN_VIZ_DEMO") == "1"
 
 st.set_page_config(page_title="Garmin Viz", layout="wide")
 st.title("Mes activités Garmin")
 
-folder = st.sidebar.text_input("Dossier des activités (.fit / .gpx)", "data/activities")
+if DEMO:
+    st.info("Démonstration : les parcours et les mesures affichés sont fictifs (générés par un script).")
+    folder = f"{DATA}/activities"
+else:
+    folder = st.sidebar.text_input("Dossier des activités (.fit / .gpx)", f"{DATA}/activities")
 hr_max = st.sidebar.number_input("FC max", 120, 230, 190)
 hr_rest = st.sidebar.number_input("FC repos", 30, 100, 60)
 metric = st.sidebar.selectbox("Couleur de la trace", list(plots.METRICS), format_func=lambda m: plots.METRICS[m][0])
@@ -62,7 +70,20 @@ def estimate_vo2(paths_mtimes, hr_max, hr_rest):
     return pd.DataFrame(rows).sort_values("date")
 
 
-runs = hist[hist.sport.isin(["Course à pied", "Trail"])].fichier  # avant le filtre par sport
+@st.cache_data
+def best_efforts(paths_mtimes):
+    """{distance_m: meilleur temps en s} sur l'ensemble des courses."""
+    out = {}
+    for dist in predictions.EFFORT_DISTANCES:
+        times = [predictions.best_time(get(p, m), dist) for p, m in paths_mtimes]
+        times = [t for t in times if t == t]
+        if times:
+            out[dist] = min(times)
+    return out
+
+
+is_run = hist.sport.isin(["Course à pied", "Trail"])  # avant le filtre par sport
+runs, hist_runs_km = hist[is_run].fichier, hist[is_run].distance_km
 
 ALL = "Tous les sports"
 PACE_SPORTS = {"Course à pied", "Trail", "Marche", "Randonnée"}  # affichés en min/km
@@ -102,7 +123,7 @@ name = st.selectbox("Séance affichée dans les onglets Carte, Trace et Statisti
 path = by_name[name]
 
 df = get(str(path), path.stat().st_mtime)
-tabhist, tabmap, tab3d, tabstats, tabvo2 = st.tabs(["Historique", "Carte relief 3D", "Trace 3D", "Statistiques", "VO2max"])
+tabhist, tabmap, tab3d, tabstats, tabvo2, tabpred = st.tabs(["Historique", "Carte relief 3D", "Trace 3D", "Statistiques", "VO2max", "Prédictions"])
 
 with tabhist:
     h = hist
@@ -162,7 +183,9 @@ with tabmap:
         key = hashlib.md5(html.encode()).hexdigest()[:10]
         page = STATIC / f"carte_{key}.html"
         if not page.exists():
-            for old in STATIC.glob("carte_*.html"):  # nettoie les anciennes cartes
+            # garde les plus récentes : plusieurs visiteurs peuvent afficher des cartes différentes
+            olds = sorted(STATIC.glob("carte_*.html"), key=lambda f: f.stat().st_mtime, reverse=True)
+            for old in olds[50 if DEMO else 0:]:
                 old.unlink(missing_ok=True)
             page.write_text(html, encoding="utf-8")
         url = f"/app/static/{page.name}"
@@ -196,7 +219,7 @@ with tabstats:
         st.dataframe(stats.km_splits(df), hide_index=True)
 
 with tabvo2:
-    export = st.text_input("Dossier de l'export Garmin (zip décompressé)", "data")
+    export = DATA if DEMO else st.text_input("Dossier de l'export Garmin (zip décompressé)", DATA)
     garmin = vo2max.load_vo2max(export)
     garmin = garmin[garmin.sport.str.upper() == "RUNNING"]
     est = estimate_vo2(tuple((str(by_name[f]), by_name[f].stat().st_mtime) for f in runs),
@@ -230,3 +253,28 @@ with tabvo2:
     st.caption("Estimations, pas une mesure en laboratoire. Le calcul « FC + allure » dépend beaucoup de la "
                "FC max et de la FC repos (barre latérale). Le VDOT sous-estime la VO2max si la séance "
                "n'était pas courue à fond. La médiane des 5 dernières courses montre la tendance.")
+
+with tabpred:
+    if not len(runs):
+        st.info("Il faut au moins une course à pied pour faire une prédiction.")
+    else:
+        efforts = best_efforts(tuple((str(by_name[f]), by_name[f].stat().st_mtime) for f in runs))
+        fc = est.fc.dropna().tail(5)
+        level = fc.median() if len(fc) >= 3 else float("nan")  # même règle que la courbe de médiane
+        rows = []
+        for label, dist in predictions.TARGETS.items():
+            prudent, potential = predictions.riegel(efforts, dist), predictions.daniels(level, dist)
+            rows.append({"Distance": label,
+                         "Prudent (Riegel)": predictions.fmt_time(prudent),
+                         "Potentiel (Daniels)": predictions.fmt_time(potential)})
+        st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch")
+        if efforts:
+            st.caption("Meilleurs efforts enregistrés : " + " · ".join(
+                f"{d / 1000:g} km en {predictions.fmt_time(t)}" for d, t in efforts.items()))
+        longest = hist_runs_km.max()
+        st.caption(("VO2max utilisée pour le potentiel : "
+                    f"{level:.1f} (médiane des 5 dernières courses). " if level == level else
+                    "Potentiel indisponible : il faut 3 courses avec une VO2max calculée. ")
+                   + f"Au-delà de ta plus longue sortie ({longest:.1f} km), l'extrapolation est fragile. "
+                     "« Prudent » suppose que tes meilleurs efforts étaient proches du maximum ; un test "
+                     "chronométré à fond rend les deux colonnes plus fiables.")

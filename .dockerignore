@@ -1,0 +1,7 @@
+# Liste blanche : rien d'autre (data/, jetons, .git...) n'est envoyé à la construction de l'image.
+*
+!requirements.txt
+!app.py
+!garmin_viz/*.py
+!.streamlit/config.toml
+!demo/make_demo.py

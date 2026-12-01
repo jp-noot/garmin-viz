@@ -57,6 +57,14 @@ def from_heart_rate(df: pd.DataFrame, hr_max: float, hr_rest: float):
     return float(np.median(values)), len(values)
 
 
+def daniels_vdot(distance: float, minutes: float) -> float:
+    """VDOT (Daniels & Gilbert) pour `distance` mètres courus à fond en `minutes`."""
+    v = distance / minutes  # m/min
+    vo2 = -4.60 + 0.182258 * v + 0.000104 * v**2
+    share = 0.8 + 0.1894393 * np.exp(-0.012778 * minutes) + 0.2989558 * np.exp(-0.1932605 * minutes)
+    return float(vo2 / share)
+
+
 def vdot(df: pd.DataFrame) -> float:
     """VDOT de Daniels sur le meilleur effort de 10 à 60 min (temps écoulé, pauses comprises)."""
     dist = df.dropna(subset=["time", "distance"]).drop_duplicates("time").set_index("time")["distance"]
@@ -66,10 +74,7 @@ def vdot(df: pd.DataFrame) -> float:
         covered = dist.diff(minutes * 60).max()
         if not covered > 0:
             continue
-        v = covered / minutes  # m/min
-        vo2 = -4.60 + 0.182258 * v + 0.000104 * v**2
-        share = 0.8 + 0.1894393 * np.exp(-0.012778 * minutes) + 0.2989558 * np.exp(-0.1932605 * minutes)
-        best = np.nanmax([best, vo2 / share])
+        best = np.nanmax([best, daniels_vdot(covered, minutes)])
     return float(best)
 
 

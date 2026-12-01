@@ -92,4 +92,5 @@ def history_row(df: pd.DataFrame, name: str) -> dict:
 def pace_label(minutes: float) -> str:
     if minutes != minutes:
         return "-"
-    return f"{int(minutes)}:{int(round((minutes % 1) * 60)):02d}"
+    m, s = divmod(int(round(minutes * 60)), 60)  # arrondi avant découpage : jamais de « 5:60 »
+    return f"{m}:{s:02d}"
