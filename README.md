@@ -1,71 +1,79 @@
 # garmin-viz
 
-Tableau de bord perso pour les données Garmin : historique des séances avec filtre par sport, carte **relief 3D**
-avec survol animé (point + trait parcouru + compteur en direct), statistiques (vitesse, FC, zones,
-allure par km) et évolution du **VO2max**.
+Personal dashboard for Garmin data: activity history with a sport filter, **3D terrain** map
+with animated fly-through (moving dot + travelled path + live counters), statistics (speed, heart rate,
+zones, pace per km) and **VO2max** trend.
 
-## Prérequis
-- **Linux** : `lancer.sh` et `arreter.sh` sont des scripts shell qui utilisent `setsid`, `xdg-open`, `pkill`
-  et `curl`. Développé sous Fedora. Sur macOS ou Windows ils ne sont pas prévus : lancer les commandes
-  Python à la main (non testé).
-- **Python 3.12 ou plus récent** (exigé par `garminconnect`), avec le module `venv`. Testé avec Python 3.15.
-- **git** et une connexion internet (synchro Garmin, fonds de carte et relief).
-- Un compte **Garmin Connect** pour la synchro automatique (pas nécessaire avec des fichiers `.fit/.gpx`).
+The user interface is in French.
+
+## Requirements
+- **Tested on Linux** (Fedora) only. `lancer.sh` (start) and `arreter.sh` (stop) are shell scripts relying on
+  `setsid`, `xdg-open`, `pkill` and `curl`. They are not meant for macOS or Windows: run the Python
+  commands manually there (untested).
+- **Python 3.12 or newer** (required by `garminconnect`), with the `venv` module. Tested with Python 3.15.
+- **git** and an internet connection (Garmin sync, base maps and terrain).
+- A **Garmin Connect** account for automatic sync (not needed if you already have `.fit/.gpx` files).
 
 ## Installation
     git clone https://github.com/jp-noot/garmin-viz.git
     cd garmin-viz
     python3 -m venv .venv
-    source .venv/bin/activate          # Windows : .venv\Scripts\activate
+    source .venv/bin/activate          # Windows: .venv\Scripts\activate
     pip install -r requirements.txt
 
-Les commandes `python` ci-dessous se lancent avec cet environnement activé, depuis le dossier du projet.
+Run the `python` commands below with this environment activated, from the project folder.
 
-## Connecter son compte Garmin
-La synchro utilise `garminconnect`, une API **non officielle** : elle peut cesser de fonctionner
-si Garmin modifie son service.
+## Connecting your Garmin account
+Sync uses `garminconnect`, an **unofficial** API: it may stop working if Garmin changes its service.
 
-1. La première fois, dans un terminal (le mot de passe et le code MFA éventuel sont demandés) :
+1. The first time, in a terminal (you will be asked for your password and MFA code, if enabled):
 
-        python download.py --email TON_MAIL
+        python download.py --email YOUR_EMAIL
 
-2. Un jeton est enregistré dans `~/.garminconnect`. Ensuite, plus rien à saisir :
+2. A token is saved in `~/.garminconnect`. After that, nothing to type:
 
-        python download.py              # vérifie les 30 dernières activités
-        python download.py --limit 200  # remonte plus loin dans l'historique
+        python download.py              # checks the 30 most recent activities
+        python download.py --limit 200  # goes further back in history
 
-Les activités vont dans `data/activities/`, avec l'historique VO2max des 12 derniers mois.
-Si le jeton n'est plus valide, relancer l'étape 1.
-Ne partage jamais le dossier `~/.garminconnect` : il donne accès au compte.
+Activities are saved to `data/activities/`, along with the last 12 months of VO2max history.
+If the token is no longer valid, repeat step 1.
+Never share the `~/.garminconnect` folder: it gives access to your account.
 
-## Sans synchro
-- **Export complet** Garmin (garmin.com/account/datamanagement) : décompresser dans `data/`,
-  puis `python extract_export.py` pour extraire les `.fit`. Évite de mélanger avec la synchro (doublons).
-- **USB** : copier `GARMIN/Activity/*.fit` de la montre dans `data/activities/`. Les `.gpx` sont lus aussi.
+## Without sync
+- **Full Garmin export** (garmin.com/account/datamanagement): unzip it into `data/`, then run
+  `python extract_export.py` to extract the `.fit` files. Avoid mixing it with sync (duplicates).
+- **USB**: copy `GARMIN/Activity/*.fit` from the watch into `data/activities/`. `.gpx` files are read too.
 
-## Lancer
-    ./lancer.sh        # répare .venv si besoin, synchronise, démarre l'appli et ouvre le navigateur
-    ./arreter.sh       # arrête l'appli
-L'appli s'ouvre sur http://localhost:8501. Sans les scripts : `streamlit run app.py`.
-Une icône de lancement (`.desktop`) peut pointer sur `lancer.sh`.
+## Running
+    ./lancer.sh        # repairs .venv if needed, syncs, starts the app and opens the browser
+    ./arreter.sh       # stops the app
 
-## Organisation
-- `garmin_viz/loader.py` : lecture FIT/GPX -> DataFrame
-- `garmin_viz/stats.py`, `plots.py`, `vo2max.py` : calculs et graphiques
-- `garmin_viz/terrain.py` : carte 3D MapLibre (relief AWS, fonds Esri/OSM/OpenTopoMap)
-- `app.py` : interface Streamlit
-- `download.py` : synchro Garmin Connect ; `extract_export.py` : extraction de l'export complet
-- `lancer.sh`, `arreter.sh` : démarrage et arrêt (Linux)
+The app opens at http://localhost:8501.
 
-## Confidentialité
-`data/` (traces GPS, export Garmin), les cartes générées et les fichiers `.fit/.gpx` sont exclus de git.
-Ne jamais committer de données issues de l'export.
+Without the scripts, with the environment activated:
 
-- Le serveur Streamlit écoute par défaut sur toutes les interfaces réseau : d'autres appareils peuvent
-  accéder au tableau de bord si le pare-feu le permet. Pour le limiter à ton ordinateur :
-  `streamlit run app.py --server.address localhost` (ou ajouter cette option dans `lancer.sh`).
-- La carte charge ses fonds et son relief chez des services tiers (AWS, Esri, OSM, OpenTopoMap), qui
-  voient donc les zones affichées.
+    python download.py      # sync (optional)
+    streamlit run app.py    # dashboard (`python app.py` does not work); Ctrl+C to stop
 
-## Licence
-MIT, voir [LICENSE](LICENSE).
+A desktop launcher (`.desktop` file) can point to `lancer.sh`.
+
+## Project layout
+- `app.py`: Streamlit interface
+- `garmin_viz/loader.py`: reads FIT/GPX files into a DataFrame
+- `garmin_viz/stats.py`, `plots.py`, `vo2max.py`: computations and charts
+- `garmin_viz/terrain.py`: 3D MapLibre map (AWS terrain, Esri/OSM/OpenTopoMap base maps)
+- `download.py`: Garmin Connect sync; `extract_export.py`: extraction from the full export
+- `lancer.sh`, `arreter.sh`: start and stop (Linux)
+
+## Privacy
+`data/` (GPS tracks, Garmin export), generated maps and `.fit/.gpx` files are excluded from git.
+Never commit data coming from your export.
+
+- By default the Streamlit server listens on all network interfaces: other devices may reach the
+  dashboard if your firewall allows it. To restrict it to your computer:
+  `streamlit run app.py --server.address localhost` (or add this option to `lancer.sh`).
+- The map loads base maps and terrain from third-party services (AWS, Esri, OSM, OpenTopoMap), which
+  therefore see the areas displayed.
+
+## License
+MIT, see [LICENSE](LICENSE).
