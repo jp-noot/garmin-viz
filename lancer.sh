@@ -44,5 +44,9 @@ else
     curl -s -o /dev/null "$URL" || { tail -15 "$LOG"; fail "le tableau de bord n'a pas démarré (journal : $LOG)"; }
 fi
 [ -z "$NO_BROWSER" ] && xdg-open "$URL" >/dev/null 2>&1
-echo "Ouvert : $URL   (arrêt : ./arreter.sh)"
+# Arrêt automatique à la fermeture de l'onglet (désactiver : GARMIN_VIZ_KEEP=1 ./lancer.sh)
+if [ -z "$NO_BROWSER" ] && [ -z "$GARMIN_VIZ_KEEP" ] && ! pgrep -f "veille.sh $PORT" >/dev/null; then
+    setsid nohup ./veille.sh "$PORT" >/dev/null 2>&1 &
+fi
+echo "Ouvert : $URL   (s'arrête quand tu fermes l'onglet ; ou ./arreter.sh)"
 sleep 3

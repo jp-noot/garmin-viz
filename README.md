@@ -84,6 +84,9 @@ Predictions beyond your longest run are fragile.
     ./lancer.sh        # repairs .venv if needed, syncs, starts the app and opens the browser
     ./arreter.sh       # stops the app
 
+With `lancer.sh`, the server stops by itself about 20 seconds after you close the browser tab
+(`GARMIN_VIZ_KEEP=1 ./lancer.sh` disables this). If you change the code while the app runs, restart it.
+
 The app opens at http://localhost:8501.
 
 Without the scripts, with the environment activated:
@@ -119,7 +122,7 @@ GitHub Actions runs the tests and builds the Docker image on every push to `main
 - `garmin_viz/stats.py`, `plots.py`, `vo2max.py`: computations and charts
 - `garmin_viz/terrain.py`: 3D MapLibre map (AWS terrain, Esri/OSM/OpenTopoMap base maps)
 - `download.py`: Garmin Connect sync; `extract_export.py`: extraction from the full export
-- `installer.sh`, `lancer.sh`, `arreter.sh`: install, start and stop (Linux)
+- `installer.sh`, `lancer.sh`, `arreter.sh`, `veille.sh`: install, start, stop, auto-stop on tab close (Linux)
 
 ## Privacy
 `data/` (GPS tracks, Garmin export), generated maps and `.fit/.gpx` files are excluded from git.
