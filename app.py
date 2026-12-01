@@ -5,10 +5,9 @@ from pathlib import Path
 import pandas as pd
 import streamlit as st
 
-from garmin_viz import plots, stats
+from garmin_viz import plots, stats, vo2max
 from garmin_viz.terrain import terrain_map_html
 from garmin_viz.loader import activity_sport, list_activities, load_activity
-from garmin_viz.vo2max import load_vo2max
 
 STATIC = Path(__file__).parent / "static"
 STATIC.mkdir(exist_ok=True)
@@ -18,6 +17,7 @@ st.title("Mes activités Garmin")
 
 folder = st.sidebar.text_input("Dossier des activités (.fit / .gpx)", "data/activities")
 hr_max = st.sidebar.number_input("FC max", 120, 230, 190)
+hr_rest = st.sidebar.number_input("FC repos", 30, 100, 60)
 metric = st.sidebar.selectbox("Couleur de la trace", list(plots.METRICS), format_func=lambda m: plots.METRICS[m][0])
 basemap = st.sidebar.selectbox("Fond de carte", ["Satellite", "Plan OSM", "Topo"])
 relief = st.sidebar.slider("Relief du terrain", 1.0, 3.0, 1.5, 0.1)
@@ -50,6 +50,19 @@ hist = build_history(tuple((str(p), p.stat().st_mtime) for p in files))
 if hist.empty:
     st.info("Aucune activité exploitable (avec points GPS/temps) dans ce dossier.")
     st.stop()
+
+@st.cache_data
+def estimate_vo2(paths_mtimes, hr_max, hr_rest):
+    rows = []
+    for p, m in paths_mtimes:
+        d = get(p, m)
+        value, minutes = vo2max.from_heart_rate(d, hr_max, hr_rest)
+        rows.append({"date": d["time"].iloc[0].tz_convert(None).normalize(), "fc": value,
+                     "minutes": minutes, "vdot": vo2max.vdot(d)})
+    return pd.DataFrame(rows).sort_values("date")
+
+
+runs = hist[hist.sport.isin(["Course à pied", "Trail"])].fichier  # avant le filtre par sport
 
 ALL = "Tous les sports"
 PACE_SPORTS = {"Course à pied", "Trail", "Marche", "Randonnée"}  # affichés en min/km
@@ -184,8 +197,36 @@ with tabstats:
 
 with tabvo2:
     export = st.text_input("Dossier de l'export Garmin (zip décompressé)", "data")
-    v = load_vo2max(export)
-    if v.empty:
-        st.info("Aucune donnée VO2max trouvée (cherche MetricsMaxMetData*.json dans l'export).")
+    garmin = vo2max.load_vo2max(export)
+    garmin = garmin[garmin.sport.str.upper() == "RUNNING"]
+    est = estimate_vo2(tuple((str(by_name[f]), by_name[f].stat().st_mtime) for f in runs),
+                       hr_max, hr_rest) if len(runs) else pd.DataFrame(columns=["date", "fc", "minutes", "vdot"])
+
+    names_ = {"garmin": "Garmin", "fc": "Calcul FC + allure", "vdot": "VDOT (performance)"}
+    series = [garmin[["date", "vo2max"]].assign(source=names_["garmin"])]
+    series += [est[["date", k]].rename(columns={k: "vo2max"}).assign(source=names_[k]) for k in ("fc", "vdot")]
+    # tendance : médiane des 5 dernières courses exploitables (3 minimum), insensible à une séance atypique
+    valid = est.dropna(subset=["fc"])
+    series.append(valid[["date"]].assign(vo2max=valid.fc.rolling(5, min_periods=3).median(),
+                                         source="Médiane 5 courses (FC + allure)"))
+    series = [x.dropna() for x in series]
+    series = [x for x in series if len(x)]
+    if not series:
+        st.info("Pas encore de course à pied exploitable ni de valeur Garmin.")
     else:
-        st.plotly_chart(plots.vo2_line(v), width="stretch")
+        st.plotly_chart(plots.vo2_line(pd.concat(series).sort_values("date")), width="stretch")
+        table = est.merge(garmin[["date", "vo2max"]], on="date", how="left")
+        table["ecart"] = table.fc - table.vo2max
+        st.dataframe(
+            table.sort_values("date", ascending=False)[["date", "fc", "minutes", "vdot", "vo2max", "ecart"]],
+            hide_index=True, width="stretch",
+            column_config={
+                "date": st.column_config.DateColumn("Date", format="DD/MM/YYYY"),
+                "fc": st.column_config.NumberColumn(names_["fc"], format="%.1f"),
+                "minutes": "Minutes utilisées",
+                "vdot": st.column_config.NumberColumn(names_["vdot"], format="%.1f"),
+                "vo2max": st.column_config.NumberColumn(names_["garmin"], format="%.1f"),
+                "ecart": st.column_config.NumberColumn("Écart FC − Garmin", format="%+.1f")})
+    st.caption("Estimations, pas une mesure en laboratoire. Le calcul « FC + allure » dépend beaucoup de la "
+               "FC max et de la FC repos (barre latérale). Le VDOT sous-estime la VO2max si la séance "
+               "n'était pas courue à fond. La médiane des 5 dernières courses montre la tendance.")

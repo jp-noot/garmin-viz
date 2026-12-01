@@ -69,8 +69,9 @@ def zones_bar(zdf):
 
 
 def vo2_line(vdf):
-    return px.line(vdf, x="date", y="vo2max", color="sport", markers=True,
-                   title="Évolution du VO2max", height=400)
+    return px.line(vdf, x="date", y="vo2max", color="source", markers=True,
+                   title="Évolution du VO2max", height=400,
+                   labels={"date": "", "vo2max": "ml/kg/min", "source": ""})
 
 
 def _hover_pace(h):

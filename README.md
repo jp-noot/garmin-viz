@@ -2,7 +2,7 @@
 
 Personal dashboard for Garmin data: activity history with a sport filter, **3D terrain** map
 with animated fly-through (moving dot + travelled path + live counters), statistics (speed, heart rate,
-zones, pace per km) and **VO2max** trend.
+zones, pace per km) and **VO2max** (computed from your runs, compared with Garmin's value).
 
 The user interface is in French.
 
@@ -41,8 +41,25 @@ Never share the `~/.garminconnect` folder: it gives access to your account.
 
 ## Without sync
 - **Full Garmin export** (garmin.com/account/datamanagement): unzip it into `data/`, then run
-  `python extract_export.py` to extract the `.fit` files. Avoid mixing it with sync (duplicates).
+  `python extract_export.py` to extract the `.fit` files. Avoid mixing it with sync (duplicates):
+  the two methods name files with different IDs, so the same activity can be saved twice.
 - **USB**: copy `GARMIN/Activity/*.fit` from the watch into `data/activities/`. `.gpx` files are read too.
+
+## VO2max
+The VO2max tab computes two estimates for each run, independently of Garmin, and plots them next to
+Garmin's value (ml/kg/min):
+
+- **Heart rate + pace**: oxygen cost of the pace (ACSM running equation) divided by the fraction of
+  heart rate reserve used (Swain), minute by minute, median per run. The first 6 minutes, stops and
+  downhills are ignored; at least 5 usable minutes are needed. Set your maximum and resting heart rate in
+  the sidebar (defaults: 190 and 60): the result depends heavily on them.
+- **VDOT** (Daniels & Gilbert): from the best 10 to 60 minute effort. It underestimates VO2max unless the
+  run was an all-out effort.
+
+The chart also shows the median of the last 5 runs (heart rate + pace, at least 3 runs), to smooth out
+good and bad days.
+
+These are estimates, not a lab measurement.
 
 ## Running
     ./lancer.sh        # repairs .venv if needed, syncs, starts the app and opens the browser
@@ -55,7 +72,15 @@ Without the scripts, with the environment activated:
     python download.py      # sync (optional)
     streamlit run app.py    # dashboard (`python app.py` does not work); Ctrl+C to stop
 
-A desktop launcher (`.desktop` file) can point to `lancer.sh`.
+Optional desktop launcher (not included in the repository): create
+`~/.local/share/applications/garmin-viz.desktop`, replacing `/path/to` with your folder:
+
+    [Desktop Entry]
+    Type=Application
+    Name=Garmin Viz
+    Exec=/path/to/garmin-viz/lancer.sh
+    Icon=/path/to/garmin-viz/garmin-viz.svg
+    Terminal=true
 
 ## Project layout
 - `app.py`: Streamlit interface
