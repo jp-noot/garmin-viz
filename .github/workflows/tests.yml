@@ -10,10 +10,14 @@ permissions:
 
 jobs:
   pytest:
-    runs-on: ubuntu-latest
     strategy:
+      fail-fast: false
       matrix:
-        python-version: ["3.12", "3.14"]
+        include:
+          - {os: ubuntu-latest, python-version: "3.12"}
+          - {os: ubuntu-latest, python-version: "3.14"}
+          - {os: macos-latest, python-version: "3.13"}
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -22,6 +26,26 @@ jobs:
           cache: pip
       - run: pip install -r requirements-dev.txt
       - run: pytest -q
+
+  # Installation de bout en bout, comme un nouvel utilisateur (sans terminal : la connexion Garmin est passée)
+  installer:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: ./installer.sh </dev/null
+      - name: Le lanceur existe
+        run: |
+          if [ "$RUNNER_OS" = macOS ]; then test -x "$HOME/Applications/Garmin Viz.command"
+          else test -f "$HOME/.local/share/applications/garmin-viz.desktop"; fi
+      - name: L'environnement installé fonctionne
+        run: .venv/bin/python -c "import pandas, numpy, fitdecode, gpxpy, plotly, streamlit, garminconnect"
 
   docker:
     runs-on: ubuntu-latest
