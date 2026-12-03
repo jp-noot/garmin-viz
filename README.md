@@ -9,8 +9,9 @@ The user interface is in French.
 ## Requirements
 - **Linux or macOS.** The `.sh` scripts (`installer.sh`, `lancer.sh`, `arreter.sh`, `veille.sh`) work on both.
   Developed and used daily on Linux (Fedora). On macOS, the automated tests (including the scripts and the
-  auto-stop) pass in CI on a macOS runner, but the installer and the app have **not been verified on a real
-  Mac** yet. Windows: not supported by the scripts (run the Python commands manually, untested).
+  auto-stop) and the installer pass in CI on a macOS runner, but the app has **not been used on a real Mac**
+  yet (launcher click, browser). Windows: not supported by the scripts (run the Python commands manually,
+  untested).
 - **Python 3.12 or newer** (required by `garminconnect`), with the `venv` module. Tested with Python 3.15.
   The system Python of macOS is too old: install one with `brew install python` or from python.org.
 - **git** (on macOS: `xcode-select --install`) and an internet connection (Garmin sync, base maps and terrain).
