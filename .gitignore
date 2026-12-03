@@ -18,3 +18,7 @@ carte_test.html
 *.pem
 .DS_Store
 demo_data/
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
