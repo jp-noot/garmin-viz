@@ -77,9 +77,10 @@ class MainActivity : Activity() {
             .show()
     }
 
-    private fun fingerprint(error: SslError): String =
-        MessageDigest.getInstance("SHA-256").digest(error.certificate.x509Certificate.encoded)
-            .joinToString(":") { "%02X".format(it) }
+    private fun fingerprint(error: SslError): String? {
+        val cert = error.certificate?.x509Certificate ?: return null
+        return MessageDigest.getInstance("SHA-256").digest(cert.encoded).joinToString(":") { "%02X".format(it) }
+    }
 
     private inner class Client : WebViewClient() {
         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
@@ -93,6 +94,7 @@ class MainActivity : Activity() {
             val key = "pin_" + Uri.parse(error.url).host
             val pinned = prefs.getString(key, null)
             val fp = fingerprint(error)
+            if (fp == null) { handler.cancel(); return }   // certificat illisible : on refuse
             when {
                 pinned == fp -> handler.proceed()
                 else -> AlertDialog.Builder(this@MainActivity)
