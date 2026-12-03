@@ -55,6 +55,20 @@ Activities are saved to `data/activities/`, along with the last 12 months of VO2
 If the token is no longer valid, repeat step 1.
 Never share the `~/.garminconnect` folder: it gives access to your account.
 
+## From a phone (same Wi-Fi)
+`./lancer.sh` prints the address to open on your phone, e.g. `http://192.168.0.111:8501`. The layout adapts to
+small screens. The PC must stay on, and the firewall must allow port 8501.
+
+To connect your Garmin account **from the phone**, start the app in HTTPS mode so the password is not sent in
+clear text over the network:
+
+    GARMIN_VIZ_HTTPS=1 ./lancer.sh
+
+It creates a self-signed certificate in `~/.garmin-viz/` (outside the repository). The browser shows a warning
+the first time: accept it (Advanced, then Proceed). Then use "Connexion Garmin" in the sidebar (e-mail, password,
+MFA code) and "Synchroniser maintenant". The password is never stored: only the token, on the PC. Without HTTPS,
+this form is only available when the browser runs on the PC itself (`localhost`).
+
 ## Without sync
 - **Full Garmin export** (garmin.com/account/datamanagement): unzip it into `data/`, then run
   `python extract_export.py` to extract the `.fit` files. Avoid mixing it with sync (duplicates):

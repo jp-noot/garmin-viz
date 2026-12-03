@@ -55,3 +55,27 @@ connection_count() {
         echo -1
     fi
 }
+
+lan_ip() {  # adresse du PC sur le réseau local (pour ouvrir l'app depuis un téléphone)
+    if command -v ipconfig >/dev/null 2>&1 && [ "$(uname)" = Darwin ]; then
+        ipconfig getifaddr en0 2>/dev/null || ipconfig getifaddr en1 2>/dev/null
+    else
+        hostname -I 2>/dev/null | awk '{print $1}'
+    fi
+}
+
+ensure_cert() {  # certificat auto-signé pour HTTPS en réseau local ; renseigne CERT_FILE et KEY_FILE
+    local dir="$HOME/.garmin-viz" ip
+    ip=$(lan_ip)
+    mkdir -p "$dir" && chmod 700 "$dir"
+    # régénéré si l'adresse du PC a changé (le certificat doit la contenir)
+    if [ ! -f "$dir/cert.pem" ] || [ "$(cat "$dir/cert.ip" 2>/dev/null)" != "$ip" ]; then
+        local san="DNS:localhost,IP:127.0.0.1"
+        [ -n "$ip" ] && san="$san,IP:$ip"
+        openssl req -x509 -newkey rsa:2048 -nodes -days 825 -subj "/CN=garmin-viz" \
+            -addext "subjectAltName=$san" -keyout "$dir/key.pem" -out "$dir/cert.pem" 2>/dev/null || return 1
+        chmod 600 "$dir/key.pem"
+        printf '%s' "$ip" > "$dir/cert.ip"
+    fi
+    CERT_FILE=$dir/cert.pem; KEY_FILE=$dir/key.pem
+}

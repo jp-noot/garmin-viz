@@ -78,3 +78,18 @@ def test_veille_stops_server_when_browser_disconnects():
     finally:
         fake.kill()
         watcher.kill()
+
+
+def test_https_certificate_contains_lan_address(tmp_path):
+    """Le certificat auto-signé est créé hors du dépôt, en privé, et couvre localhost et l'adresse du PC."""
+    script = ('lan_ip() { echo 192.168.1.50; }; . ./common.sh; lan_ip() { echo 192.168.1.50; }; '
+              'ensure_cert && echo "$CERT_FILE" && echo "$KEY_FILE"')
+    r = subprocess.run(["bash", "-c", script], cwd=ROOT, capture_output=True, text=True,
+                       env={**os.environ, "HOME": str(tmp_path)})
+    assert r.returncode == 0, r.stderr
+    cert, key = r.stdout.split()
+    assert Path(cert).parent == tmp_path / ".garmin-viz"
+    assert oct(Path(key).stat().st_mode & 0o777) == "0o600"
+    text = subprocess.run(["openssl", "x509", "-in", cert, "-noout", "-text"],
+                          capture_output=True, text=True).stdout
+    assert "192.168.1.50" in text and "127.0.0.1" in text

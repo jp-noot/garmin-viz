@@ -6,7 +6,7 @@ from pathlib import Path
 import pandas as pd
 import streamlit as st
 
-from garmin_viz import plots, predictions, stats, vo2max
+from garmin_viz import garmin_sync, plots, predictions, stats, vo2max
 from garmin_viz.terrain import terrain_map_html
 from garmin_viz.loader import activity_sport, list_activities, load_activity
 
@@ -17,6 +17,14 @@ DATA = os.environ.get("GARMIN_VIZ_DATA", "data")
 DEMO = os.environ.get("GARMIN_VIZ_DEMO") == "1"
 
 st.set_page_config(page_title="Garmin Viz", layout="wide")
+# Téléphone : marges réduites, titre plus petit, carte plus basse (iframe 720 px => 75 % de la hauteur d'écran)
+st.markdown("""<style>
+@media (max-width: 640px) {
+  .block-container { padding: 3rem 0.6rem 1rem; }
+  h1 { font-size: 1.6rem; }
+  iframe { height: 75vh !important; }
+}
+</style>""", unsafe_allow_html=True)
 st.title("Mes activités Garmin")
 
 if DEMO:
@@ -30,6 +38,42 @@ metric = st.sidebar.selectbox("Couleur de la trace", list(plots.METRICS), format
 basemap = st.sidebar.selectbox("Fond de carte", ["Satellite", "Plan OSM", "Topo"])
 relief = st.sidebar.slider("Relief du terrain", 1.0, 3.0, 1.5, 0.1)
 exag = st.sidebar.slider("Exagération du relief", 1.0, 10.0, 3.0)
+
+if not DEMO:
+    with st.sidebar.expander("Connexion Garmin", expanded=not garmin_sync.has_token()):
+        if not garmin_sync.connection_is_safe(st.context.url):
+            st.warning("Connexion désactivée : le mot de passe passerait en clair sur le réseau. "
+                       "Lance `GARMIN_VIZ_HTTPS=1 ./lancer.sh` (HTTPS), ou ouvre l'app sur le PC (localhost).")
+        else:
+            if "garmin_mfa" in st.session_state:
+                with st.form("garmin_mfa_form"):
+                    code = st.text_input("Code MFA reçu par Garmin", max_chars=10)
+                    if st.form_submit_button("Valider"):
+                        try:
+                            garmin_sync.finish_login(st.session_state.pop("garmin_mfa"), code)
+                            st.rerun()
+                        except Exception as e:
+                            st.error(f"Échec : {e}")
+            else:
+                with st.form("garmin_login_form", clear_on_submit=True):
+                    email = st.text_input("E-mail Garmin")
+                    pwd = st.text_input("Mot de passe", type="password")
+                    if st.form_submit_button("Se connecter"):
+                        try:
+                            status, state = garmin_sync.start_login(email, pwd)
+                            if status == "mfa":
+                                st.session_state["garmin_mfa"] = state
+                            st.rerun()
+                        except Exception as e:
+                            st.error(f"Échec : {e}")
+            if garmin_sync.has_token():
+                st.caption("Compte connecté (jeton enregistré sur ce PC).")
+                if st.button("Synchroniser maintenant"):
+                    with st.spinner("Synchronisation..."):
+                        ok, log = garmin_sync.sync(folder)
+                    (st.success if ok else st.error)(log.splitlines()[-1] if log else "Terminé")
+                    if ok:
+                        st.rerun()
 
 files = list_activities(folder)
 if not files:
