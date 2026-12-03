@@ -69,6 +69,15 @@ the first time: accept it (Advanced, then Proceed). Then use "Connexion Garmin" 
 MFA code) and "Synchroniser maintenant". The password is never stored: only the token, on the PC. Without HTTPS,
 this form is only available when the browser runs on the PC itself (`localhost`).
 
+## Android app
+`android/` contains a small full-screen shell (a WebView, no dependency, no data stored) that displays the
+dashboard running on your PC. It is built by GitHub Actions: open the latest run of the **android** workflow
+(Actions tab), download the `garmin-viz-apk` artifact, unzip it and install `app-debug.apk` on the phone
+(allow "install unknown apps"). On first launch, enter the address printed by `./lancer.sh`. With
+`GARMIN_VIZ_HTTPS=1`, the app shows the certificate fingerprint once; compare it with
+`openssl x509 -in ~/.garmin-viz/cert.pem -noout -fingerprint -sha256`, then trust it. Android 10 or newer.
+The app is not on the Play Store and has not been tested on a real phone yet.
+
 ## Without sync
 - **Full Garmin export** (garmin.com/account/datamanagement): unzip it into `data/`, then run
   `python extract_export.py` to extract the `.fit` files. Avoid mixing it with sync (duplicates):
