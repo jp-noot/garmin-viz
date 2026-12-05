@@ -138,6 +138,16 @@ map.on('error', e => { $('dbg').style.color = '#c00'; $('dbg').textContent = 'er
 const slider = $('slider'); slider.max = N - 1;
 let idx = 0, flying = false, heading = 0, following = false;
 
+// L'iframe Streamlit peut avoir une taille provisoire à la création de la carte (elle restait alors
+// petite en haut à gauche) : on redimensionne dès que le conteneur change, et on recadre tant que
+// l'utilisateur n'a pas touché à la vue.
+let touched = false;
+['mousedown', 'touchstart', 'wheel'].forEach(ev => map.getCanvas().addEventListener(ev, () => { touched = true; }, {passive: true}));
+new ResizeObserver(() => {
+  map.resize();
+  if (!touched && !flying && idx === 0) map.fitBounds(bounds, {padding:70, pitch:65, bearing:20, duration:0});
+}).observe($('map'));
+
 function bearingTo(a, b) { return Math.atan2(b[0]-a[0], b[1]-a[1]) * 180 / Math.PI; }
 function fmtT(s) { s = Math.round(s); const h = Math.floor(s/3600), m = Math.floor(s%3600/60), x = s%60;
   return (h ? h + ':' + String(m).padStart(2,'0') : m) + ':' + String(x).padStart(2,'0'); }
