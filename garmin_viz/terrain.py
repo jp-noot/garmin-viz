@@ -70,6 +70,7 @@ TEMPLATE = r"""<!doctype html><html><head><meta charset="utf-8">
 <div class="ui">
   <button id="fly">▶ Survol</button>
   <select id="speed"><option value="1">x1</option><option value="2" selected>x2</option><option value="4">x4</option><option value="8">x8</option></select>
+  <select id="soft" title="Souplesse de la caméra"><option value="0.5">Caméra vive</option><option value="1" selected>Caméra souple</option><option value="2">Très souple</option><option value="3">Ultra lente</option></select>
   <button id="reset">Vue d'ensemble</button>
   <div style="margin-top:6px"><b>__LABEL__</b></div>
   <div class="legend"></div><div class="row"><span>__LO__</span><span>__HI__</span></div>
@@ -148,6 +149,28 @@ function setDone(n) {
   src.setData({type:'Feature', geometry:{type:'LineString', coordinates:c}});
 }
 
+// Caméra de poursuite : elle rattrape le coureur avec un léger retard, et son cap tourne
+// progressivement (vitesse de rotation plafonnée) : un demi-tour devient un grand arc, pas un pivot.
+const cam = {c: null, h: 0, t: 0};
+function camHeading(i) {   // direction moyenne sur ~20 points : insensible aux zigzags du GPS
+  const a = route[Math.max(0, i-6)], b = route[Math.min(N-1, i+14)];
+  return (a[0] !== b[0] || a[1] !== b[1]) ? bearingTo(a, b) : cam.h;
+}
+function moveCam(i, smooth) {
+  const now = performance.now(), dt = Math.min(0.1, (now - cam.t) / 1000); cam.t = now;
+  const target = camHeading(i);
+  if (!smooth || !cam.c) { cam.c = route[i].slice(); cam.h = target; }
+  else {
+    const sp = parseFloat($('speed').value), soft = parseFloat($('soft').value);
+    const kp = 1 - Math.exp(-dt * sp / (0.35 * soft));            // retard de position (constant en distance)
+    cam.c = [cam.c[0] + (route[i][0] - cam.c[0]) * kp, cam.c[1] + (route[i][1] - cam.c[1]) * kp];
+    const d = ((target - cam.h + 540) % 360) - 180;
+    const kh = 1 - Math.exp(-dt * sp / (0.6 * soft)), maxStep = 35 * sp / soft * dt;   // 35 deg/s au plus (x1, souple)
+    cam.h += Math.max(-maxStep, Math.min(maxStep, d * kh));
+  }
+  map.jumpTo({center: cam.c, bearing: cam.h, pitch: 58, zoom: 14.8, padding: {bottom: 220, top: 0, left: 0, right: 0}});
+}
+
 function show(i, moveCamera) {
   idx = i; slider.value = i;
   // trait plein jusqu'à la position actuelle, trace fantôme devant
@@ -162,7 +185,7 @@ function show(i, moveCamera) {
   }
   el.style.display = 'block';
   arrow.setLngLat(route[i]).setRotation(heading);
-  if (moveCamera) map.jumpTo({center: route[i], bearing: heading, pitch: 58, zoom: 14.8, padding: {bottom: 220, top: 0, left: 0, right: 0}});
+  if (moveCamera) moveCam(i, moveCamera === 'smooth');
   // compteur
   $('o_t').textContent = fmtT(info.t[i] || 0);
   $('o_d').textContent = (info.d[i] != null ? info.d[i].toFixed(2) : '-') + ' km';
@@ -187,17 +210,17 @@ function step() {
   acc += parseFloat($('speed').value) * 0.6;       // points par image
   const adv = Math.floor(acc); acc -= adv;
   idx = Math.min(N - 1, idx + adv);
-  show(idx, true);
+  show(idx, 'smooth');
   if (idx >= N - 1) { flying = false; $('fly').textContent = '↻ Rejouer'; return; }
   requestAnimationFrame(step);
 }
 $('fly').onclick = () => {
   if (flying) { flying = false; $('fly').textContent = '▶ Reprendre'; return; }  // pause
-  if (idx >= N - 1) idx = 0;
+  if (idx >= N - 1) { idx = 0; cam.c = null; }
   flying = true; $('fly').textContent = '⏸ Pause'; heading = bearingTo(route[0], route[Math.min(8, N-1)]);
   requestAnimationFrame(step);
 };
-$('reset').onclick = () => { idx = 0; slider.value = 0; resetView(); };
+$('reset').onclick = () => { cam.c = null; idx = 0; slider.value = 0; resetView(); };
 slider.oninput = () => { flying = false; $('fly').textContent = '▶ Reprendre'; show(parseInt(slider.value), true); };
 </script></body></html>"""
 
