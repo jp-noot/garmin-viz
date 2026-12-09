@@ -8,12 +8,16 @@ import android.net.Uri
 import android.net.http.SslError
 import android.os.Bundle
 import android.text.InputType
+import android.view.View
+import android.view.ViewGroup
 import android.webkit.SslErrorHandler
+import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.EditText
+import android.widget.FrameLayout
 import java.security.MessageDigest
 
 /**
@@ -34,6 +38,20 @@ class MainActivity : Activity() {
         web.settings.javaScriptEnabled = true
         web.settings.domStorageEnabled = true
         web.webViewClient = Client()
+        web.webChromeClient = object : WebChromeClient() {   // bouton « Plein écran » de la carte 3D
+            private var custom: View? = null
+            override fun onShowCustomView(view: View, callback: CustomViewCallback) {
+                custom = view
+                (window.decorView as FrameLayout).addView(view, ViewGroup.LayoutParams(-1, -1))
+                window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_FULLSCREEN or
+                    View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+            }
+            override fun onHideCustomView() {
+                custom?.let { (window.decorView as FrameLayout).removeView(it) }
+                custom = null
+                window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_VISIBLE
+            }
+        }
         val saved = prefs.getString("url", null)
         if (savedInstanceState != null) web.restoreState(savedInstanceState)
         else if (saved != null) web.loadUrl(saved) else askServer()

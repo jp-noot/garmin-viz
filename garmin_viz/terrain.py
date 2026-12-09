@@ -56,6 +56,7 @@ TEMPLATE = r"""<!doctype html><html><head><meta charset="utf-8">
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <style>
  html,body,#map{margin:0;height:__H__px;width:100%;font-family:system-ui,sans-serif}
+ html:fullscreen,html:fullscreen body,html:fullscreen #map{height:100vh}
  .ui{position:absolute;z-index:2;top:10px;left:10px;background:#fffe;padding:8px 10px;border-radius:8px;font-size:12px;width:230px;box-shadow:0 1px 4px #0004}
  .ui button,.ui select{cursor:pointer;margin-right:4px}
  .legend{height:10px;background:linear-gradient(to right,__BAR__);margin:4px 0 2px}
@@ -72,6 +73,7 @@ TEMPLATE = r"""<!doctype html><html><head><meta charset="utf-8">
   <select id="speed"><option value="1">x1</option><option value="2" selected>x2</option><option value="4">x4</option><option value="8">x8</option></select>
   <select id="soft" title="Souplesse de la caméra"><option value="0.5">Caméra vive</option><option value="1" selected>Caméra souple</option><option value="2">Très souple</option><option value="3">Ultra lente</option></select>
   <button id="reset">Vue d'ensemble</button>
+  <button id="full" title="Plein écran">⛶ Plein écran</button>
   <div style="margin-top:6px"><b>__LABEL__</b></div>
   <div class="legend"></div><div class="row"><span>__LO__</span><span>__HI__</span></div>
   <input id="slider" type="range" min="0" max="0" value="0">
@@ -230,6 +232,19 @@ $('fly').onclick = () => {
   flying = true; $('fly').textContent = '⏸ Pause'; heading = bearingTo(route[0], route[Math.min(8, N-1)]);
   requestAnimationFrame(step);
 };
+// Plein écran : la page de la carte passe en plein écran (l'iframe l'autorise) ; le ResizeObserver adapte la carte
+const fsOn = () => document.fullscreenElement || document.webkitFullscreenElement;
+$('full').onclick = () => {
+  const root = document.documentElement;
+  const req = root.requestFullscreen || root.webkitRequestFullscreen;
+  if (fsOn()) { (document.exitFullscreen || document.webkitExitFullscreen).call(document); return; }
+  if (!req) { $('dbg').textContent = "plein écran indisponible ici : utilise « Ouvrir dans un onglet »"; return; }
+  Promise.resolve(req.call(root)).catch(() => { $('dbg').textContent = "plein écran refusé : utilise « Ouvrir dans un onglet »"; });
+};
+['fullscreenchange', 'webkitfullscreenchange'].forEach(ev => document.addEventListener(ev, () => {
+  $('full').textContent = fsOn() ? '✕ Quitter le plein écran' : '⛶ Plein écran';
+  map.resize();
+}));
 $('reset').onclick = () => { cam.c = null; idx = 0; slider.value = 0; resetView(); };
 slider.oninput = () => { flying = false; $('fly').textContent = '▶ Reprendre'; show(parseInt(slider.value), true); };
 </script></body></html>"""
