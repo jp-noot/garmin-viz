@@ -73,7 +73,7 @@ TEMPLATE = r"""<!doctype html><html><head><meta charset="utf-8">
   <select id="speed"><option value="1">x1</option><option value="2" selected>x2</option><option value="4">x4</option><option value="8">x8</option></select>
   <select id="soft" title="Souplesse de la caméra"><option value="0.5">Caméra vive</option><option value="1" selected>Caméra souple</option><option value="2">Très souple</option><option value="3">Ultra lente</option></select>
   <button id="reset">Vue d'ensemble</button>
-  <button id="full" title="Plein écran">⛶ Plein écran</button>
+  <button id="full" title="Plein écran" aria-label="Plein écran"></button>
   <div style="margin-top:6px"><b>__LABEL__</b></div>
   <div class="legend"></div><div class="row"><span>__LO__</span><span>__HI__</span></div>
   <input id="slider" type="range" min="0" max="0" value="0">
@@ -233,6 +233,9 @@ $('fly').onclick = () => {
   requestAnimationFrame(step);
 };
 // Plein écran : la page de la carte passe en plein écran (l'iframe l'autorise) ; le ResizeObserver adapte la carte
+const ICON = d => '<svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-2px"><path d="' + d + '"/></svg>';
+const ICON_ENTER = ICON('M1 5V1h4M9 1h4v4M13 9v4H9M5 13H1V9'), ICON_EXIT = ICON('M5 1v4H1M13 5H9V1M9 13V9h4M1 9h4v4');
+$('full').innerHTML = ICON_ENTER;
 const fsOn = () => document.fullscreenElement || document.webkitFullscreenElement;
 $('full').onclick = () => {
   const root = document.documentElement;
@@ -242,7 +245,8 @@ $('full').onclick = () => {
   Promise.resolve(req.call(root)).catch(() => { $('dbg').textContent = "plein écran refusé : utilise « Ouvrir dans un onglet »"; });
 };
 ['fullscreenchange', 'webkitfullscreenchange'].forEach(ev => document.addEventListener(ev, () => {
-  $('full').textContent = fsOn() ? '✕ Quitter le plein écran' : '⛶ Plein écran';
+  $('full').innerHTML = fsOn() ? ICON_EXIT : ICON_ENTER;
+  $('full').title = fsOn() ? 'Quitter le plein écran' : 'Plein écran';
   map.resize();
 }));
 $('reset').onclick = () => { cam.c = null; idx = 0; slider.value = 0; resetView(); };
